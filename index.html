@@ -220,7 +220,7 @@ textarea.imp{width:100%;min-height:240px;border:1px solid var(--line);border-rad
    ========================================================================= */
 const WORKER_URL = 'https://daily-proxy.ed-53c.workers.dev';
 const APP_ID = 'daily';
-const BUILD = 'v1 · Dec 11, 2026';
+const BUILD = 'v1.1 · Dec 14, 2026';
 const ALARM_SHORTCUT = 'Daily Alarm';           // name of the iPhone Shortcut (see setup guide)
 const DEMO = /[?&]demo\b/.test(location.search) || location.hostname !== 'edgrasse.github.io';
 
@@ -263,6 +263,20 @@ const mondayOf = s => addDays(s, -((parseYmd(s).getDay() + 6) % 7));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const genId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const bySort = (a, b) => (a.sort - b.sort) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
+
+/* 15-minute time picker (calendar entries are never at odd minutes; the alarm "minutes before" box still takes any number) */
+function timeOpts(val) {
+  let h = '<option value="">—</option>', found = !val;
+  for (let m = 5 * 60; m < 24 * 60; m += 15) { const v = fromMin(m); if (v === val) found = true; h += '<option value="' + v + '"' + (v === val ? ' selected' : '') + '>' + fmt12(m) + '</option>'; }
+  if (!found && val) h += '<option value="' + esc(val) + '" selected>' + fmt12(val) + '</option>';
+  return h;
+}
+const timeSel = (id, val, label) => '<select id="' + id + '" aria-label="' + label + '">' + timeOpts(val) + '</select>';
+function setTimeSel(el, val) {
+  val = val || '';
+  if (val && !Array.from(el.options).some(o => o.value === val)) { const o = document.createElement('option'); o.value = val; o.textContent = fmt12(val); el.appendChild(o); }
+  el.value = val;
+}
 
 /* ---------- Worker client (Handbook 5.1) ---------- */
 let pin = ''; try { pin = localStorage.getItem('daily_pin') || ''; } catch (e) {}
@@ -607,7 +621,7 @@ function buildCol(it, i, list, vt, from, to, part) {
   const box = document.createElement('div'); box.className = 'ctasks'; box.dataset.list = list.id;
   if (!shown.length) { const e = document.createElement('div'); e.className = 'empty noprint'; e.textContent = 'Nothing here'; box.appendChild(e); }
   shown.forEach(t => box.appendChild(buildTask(t)));
-  wireTaskDrop(box, list, vt, from);
+  wireTaskDrop(box, col, list, vt, from);
   col.appendChild(box);
 
   if (part !== 1) {
@@ -640,20 +654,20 @@ function buildTask(t) {
   return el;
 }
 function clearDropLines() { document.querySelectorAll('.dropline').forEach(x => x.remove()); }
-function wireTaskDrop(box, list, vt, offset) {
+function wireTaskDrop(box, target, list, vt, offset) {
   const idxFor = ev => {
     const kids = Array.from(box.querySelectorAll('.task')).filter(k => k.dataset.id !== dragTask);
     let idx = 0; kids.forEach(k => { const r = k.getBoundingClientRect(); if (ev.clientY > r.top + r.height / 2) idx++; });
     return { idx, kids };
   };
-  box.addEventListener('dragover', ev => {
+  target.addEventListener('dragover', ev => {
     if (!dragTask) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'move';
     clearDropLines(); const { idx, kids } = idxFor(ev); const line = document.createElement('div'); line.className = 'dropline';
     if (idx >= kids.length) box.appendChild(line); else box.insertBefore(line, kids[idx]);
   });
-  box.addEventListener('dragleave', ev => { if (!box.contains(ev.relatedTarget)) clearDropLines(); });
-  box.addEventListener('drop', ev => {
-    if (!dragTask) return; ev.preventDefault(); const id = dragTask; dragTask = null;
+  target.addEventListener('dragleave', ev => { if (!target.contains(ev.relatedTarget)) clearDropLines(); });
+  target.addEventListener('drop', ev => {
+    if (!dragTask) return; ev.preventDefault(); ev.stopPropagation(); const id = dragTask; dragTask = null;
     const { idx } = idxFor(ev); clearDropLines();
     const offExcl = vt.slice(0, offset).filter(x => x.id !== id).length;
     moveTaskTo(id, list.id, offExcl + idx);
@@ -742,8 +756,8 @@ function openEventEditor(o) {
   const m = openModal('<h2>' + (existing ? 'Edit entry' : 'New calendar entry') + '</h2><div class="sub">' + (existing ? '' : 'Tip: type it in the ✨ box at the top and Claude will fill this in for you.') + '</div>' +
     '<div class="f"><label>Title</label><input type="text" id="eT" value="' + esc(e.title) + '"></div>' +
     '<div class="fr"><div class="f"><label>Date</label><input type="date" id="eD" value="' + esc(e.date) + '"></div>' +
-    '<div class="f"><label>Start</label><input type="time" id="eS" value="' + esc(e.start_time || '') + '"></div>' +
-    '<div class="f"><label>End</label><input type="time" id="eE" value="' + esc(e.end_time || '') + '"></div></div>' +
+    '<div class="f"><label>Start</label>' + timeSel('eS', e.start_time, 'Start') + '</div>' +
+    '<div class="f"><label>End</label>' + timeSel('eE', e.end_time, 'End') + '</div></div>' +
     '<div class="f"><label>Notes</label><textarea id="eN">' + esc(e.notes) + '</textarea></div>' +
     '<div class="inl"><label><input type="checkbox" id="eA"' + (e.alarm ? ' checked' : '') + '> iPhone alarm</label>' +
     '<span id="eAopt">rings <input type="number" id="eAm" min="0" max="600" value="' + (e.alarm_min || 0) + '"> minutes before the start time</span>' +
@@ -751,7 +765,7 @@ function openEventEditor(o) {
     '<div class="acts">' + (existing ? '<button class="btn danger" id="eDel">Delete</button>' : '') + '<span style="flex:1"></span><button class="btn" id="eX">Cancel</button><button class="btn pri" id="eOk">Save</button></div>', {});
   const sync = () => { $('#eAopt').style.display = $('#eA').checked ? '' : 'none'; $('#eSet').style.display = $('#eA').checked ? '' : 'none'; };
   $('#eA').onchange = sync; sync();
-  $('#eS').onchange = () => { const s = toMin($('#eS').value); if (s != null && (toMin($('#eE').value) == null || toMin($('#eE').value) <= s)) $('#eE').value = fromMin(Math.min(s + 60, 23 * 60 + 59)); };
+  $('#eS').onchange = () => { const s = toMin($('#eS').value); if (s != null && (toMin($('#eE').value) == null || toMin($('#eE').value) <= s)) setTimeSel($('#eE'), fromMin(Math.min(s + 60, 23 * 60 + 45))); };
   const read = () => ({ title: $('#eT').value.trim(), date: $('#eD').value || selDate, start_time: $('#eS').value || null, end_time: $('#eE').value || null, notes: $('#eN').value, alarm: $('#eA').checked, alarm_min: Math.max(0, parseInt($('#eAm').value, 10) || 0) });
   $('#eX').onclick = () => closeModal();
   $('#eSet').onclick = () => fireAlarm(Object.assign({}, e, read()));
@@ -780,7 +794,7 @@ function openTaskEditor(id) {
     '<div class="sec"><div class="f"><label>Notes</label><textarea id="tN">' + esc(t.notes) + '</textarea></div>' +
     '<div class="lab">Dated history</div><div id="tLog"></div>' +
     '<div class="inl" style="margin-top:6px"><input type="date" id="tLd" value="' + todayStr() + '" style="border:1px solid var(--line);border-radius:6px;padding:5px"><input type="text" id="tLt" placeholder="e.g. Changed filter" style="flex:1;border:1px solid var(--line);border-radius:6px;padding:5px 7px"><button class="mini" id="tLa">Add</button></div></div>' +
-    '<div class="sec"><div class="lab">Calendar slot (the task also stays on its list)</div><div class="fr"><div class="f"><input type="date" id="tCd" value="' + esc(t.cal_date || '') + '"></div><div class="f"><input type="time" id="tCs" value="' + esc(t.cal_start || '') + '"></div><div class="f"><input type="time" id="tCe" value="' + esc(t.cal_end || '') + '"></div></div></div>' +
+    '<div class="sec"><div class="lab">Calendar slot (the task also stays on its list)</div><div class="fr"><div class="f"><input type="date" id="tCd" value="' + esc(t.cal_date || '') + '"></div><div class="f">' + timeSel('tCs', t.cal_start, 'Start') + '</div><div class="f">' + timeSel('tCe', t.cal_end, 'End') + '</div></div></div>' +
     '<label class="inl"><input type="checkbox" id="tH"' + (t.hidden ? ' checked' : '') + '> Hide this task from the board</label>' +
     '<div class="acts"><button class="btn danger" id="tDel">Delete</button><button class="btn" id="tDone">Mark done</button><span style="flex:1"></span><button class="btn" id="tX">Cancel</button><button class="btn pri" id="tOk">Save</button></div>', {});
   const drawLog = () => {
@@ -833,13 +847,13 @@ function entryRowHTML(e) {
 function miniForm(dates) {
   return '<div class="sec"><div class="lab">Add an entry</div><div class="f"><input type="text" id="mT" placeholder="Title (or type it naturally and press ✨ Fill)"></div>' +
     '<div class="fr">' + (dates ? '<div class="f"><select id="mD">' + dates.map(d => '<option value="' + d + '">' + fmtDow(d) + ' ' + fmtShort(d) + '</option>').join('') + '</select></div>' : '') +
-    '<div class="f"><input type="time" id="mS" aria-label="Start"></div><div class="f"><input type="time" id="mE" aria-label="End"></div></div>' +
+    '<div class="f">' + timeSel('mS', '', 'Start') + '</div><div class="f">' + timeSel('mE', '', 'End') + '</div></div>' +
     '<div class="inl"><label><input type="checkbox" id="mA"> iPhone alarm</label><input type="text" id="mN" placeholder="Notes" style="flex:1;border:1px solid var(--line);border-radius:6px;padding:5px 7px">' +
     '<button class="mini" id="mFill">✨ Fill</button><button class="btn pri" id="mAdd">Add</button></div></div>';
 }
 function wireMiniForm(defaultDate, dates, redraw) {
-  $('#mS').onchange = () => { const s = toMin($('#mS').value); if (s != null && toMin($('#mE').value) == null) $('#mE').value = fromMin(Math.min(s + 60, 23 * 60 + 59)); };
-  $('#mFill').onclick = () => quickFill($('#mT').value, f => { $('#mT').value = f.title || ''; if (dates && f.date && dates.indexOf(f.date) !== -1) $('#mD').value = f.date; $('#mS').value = f.start_time || ''; $('#mE').value = f.end_time || ''; $('#mN').value = f.notes || ''; });
+  $('#mS').onchange = () => { const s = toMin($('#mS').value); if (s != null && toMin($('#mE').value) == null) setTimeSel($('#mE'), fromMin(Math.min(s + 60, 23 * 60 + 45))); };
+  $('#mFill').onclick = () => quickFill($('#mT').value, f => { $('#mT').value = f.title || ''; if (dates && f.date && dates.indexOf(f.date) !== -1) $('#mD').value = f.date; setTimeSel($('#mS'), f.start_time); setTimeSel($('#mE'), f.end_time); $('#mN').value = f.notes || ''; });
   const add = () => {
     const title = $('#mT').value.trim(); if (!title) { $('#mT').focus(); return; }
     addEvent({ title, date: dates ? $('#mD').value : defaultDate, start_time: $('#mS').value || null, end_time: $('#mE').value || null, notes: $('#mN').value, alarm: $('#mA').checked });
@@ -995,6 +1009,11 @@ function openImport() {
   };
 }
 
+/* safety net: a dragged task/entry/column must never drop its text into a text box */
+['dragover', 'drop'].forEach(n => document.addEventListener(n, ev => {
+  if ((dragTask || dragEvent || dragCol != null) && ev.target.closest && ev.target.closest('input,textarea')) ev.preventDefault();
+}, true));
+
 /* ---------- toolbar wiring ---------- */
 $('#bEntry').onclick = () => openEventEditor({ date: selDate });
 $('#bMorning').onclick = () => openMorning(1);
@@ -1103,7 +1122,7 @@ function seedDemo() {
   try { await loadAll(); }
   catch (e) { $('#board').innerHTML = '<div class="banner" style="margin-top:20px">Could not load: ' + esc(e.message) + '</div>'; return; }
   if (reconcileLayout()) saveLayout();
-  if (DEMO && !/[?&]prompts\b/.test(location.search)) prompts.morning = todayStr();
+  if (DEMO && !/[?&]prompts\b/.test(location.search)) { prompts.morning = todayStr(); prompts.weekly = upcomingWeekStart(); }
   render();
   nextPrompt();
 })();

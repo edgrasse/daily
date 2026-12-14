@@ -1,5 +1,5 @@
 // Daily service worker. BUMP CACHE_NAME ON EVERY DEPLOY (Handbook 5.3).
-const CACHE_NAME = 'daily-v1';
+const CACHE_NAME = 'daily-v2';
 const ASSETS = ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
