@@ -8,7 +8,8 @@
 <meta name="theme-color" content="#1e3a5f">
 <title>Daily</title>
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{
   --ink:#1f2937; --muted:#6b7280; --line:#d1d5db; --bg:#f3f4f6; --card:#fff; --navy:#1e3a5f; --accent:#2563eb; --red:#dc2626;
@@ -220,7 +221,7 @@ textarea.imp{width:100%;min-height:240px;border:1px solid var(--line);border-rad
    ========================================================================= */
 const WORKER_URL = 'https://daily-proxy.ed-53c.workers.dev';
 const APP_ID = 'daily';
-const BUILD = 'v1.1 · Dec 14, 2026';
+const BUILD = 'v1.2 · Dec 14, 2026';
 const ALARM_SHORTCUT = 'Daily Alarm';           // name of the iPhone Shortcut (see setup guide)
 const DEMO = /[?&]demo\b/.test(location.search) || location.hostname !== 'edgrasse.github.io';
 
