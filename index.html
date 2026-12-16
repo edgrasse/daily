@@ -88,6 +88,8 @@ input,select,textarea{font:inherit;color:inherit}
 .tools{display:flex;flex-direction:column;gap:1px}
 .tools button{border:0;background:transparent;padding:0 2px;font-size:13px;color:#6b7280;line-height:1.2}
 .tools button:hover{color:#111}
+.tdy{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:12px;line-height:1;color:#b45309;cursor:pointer;margin-bottom:2px}
+.tdy input{width:17px;height:17px;margin:0;accent-color:#f59e0b;cursor:pointer}
 .dropline{height:3px;background:var(--accent);border-radius:2px;margin:-2px 0}
 .pbtile{width:34px;flex:0 0 34px;border:2px dashed #9ca3af;border-radius:8px;text-align:center;padding:6px 0;background:#fff;color:#6b7280;font-size:11px;cursor:grab;position:relative}
 .pbtile b{display:block;font-size:18px}
@@ -221,7 +223,7 @@ textarea.imp{width:100%;min-height:240px;border:1px solid var(--line);border-rad
    ========================================================================= */
 const WORKER_URL = 'https://daily-proxy.ed-53c.workers.dev';
 const APP_ID = 'daily';
-const BUILD = 'v1.2 · Dec 14, 2026';
+const BUILD = 'v1.3 · Dec 16, 2026';
 const ALARM_SHORTCUT = 'Daily Alarm';           // name of the iPhone Shortcut (see setup guide)
 const DEMO = /[?&]demo\b/.test(location.search) || location.hostname !== 'edgrasse.github.io';
 
@@ -412,6 +414,17 @@ function moveTaskTo(id, listId, idx) {
   Object.assign(t, f);
   full.forEach((x, i) => { const s = (i + 1) * 10; if (x.sort !== s || x === t) { const patch = (x === t) ? Object.assign({ sort: s }, f) : { sort: s }; x.sort = s; dbq(() => sbUpdate('DailyTasks', x.id, patch)); } });
   render();
+}
+function toggleToday(id) {
+  const t = taskById(id), tl = lists.find(l => l.is_today); if (!t || !tl) return;
+  const prev = { list: t.list_id, origin: t.origin_list_id };
+  const undo = () => { moveTaskTo(id, prev.list, null); if (prev.origin) patchTask(id, { origin_list_id: prev.origin }); render(); };
+  if (t.list_id !== tl.id) {                                   // add to Today (keeps its list color)
+    moveTaskTo(id, tl.id, null); toast('Added to Today', '', 'Undo', undo);
+  } else {                                                     // uncheck: back to the list it came from
+    const o = listById(t.origin_list_id); if (!o) { render(); return; }
+    moveTaskTo(id, o.id, null); toast('Sent back to ' + o.name, '', 'Undo', undo);
+  }
 }
 function completeTask(id, note) {
   const t = taskById(id); if (!t) return;
@@ -644,9 +657,13 @@ function buildTask(t) {
   if (t.repeat_n) meta.push('<span>🔁 ' + repeatText(t) + '</span>');
   if (t.cal_date && t.cal_start) meta.push('<span>🕒 ' + (t.cal_date === todayStr() ? '' : fmtShort(t.cal_date) + ' ') + fmt12(t.cal_start) + '</span>');
   if (t.notes || (t.notes_log && t.notes_log.length)) meta.push('<span>📝</span>');
+  const tl = lists.find(l => l.is_today), inToday = !!(tl && t.list_id === tl.id);
+  const showTdy = tl && (!inToday || (t.origin_list_id && listById(t.origin_list_id)));
+  const tdy = showTdy ? '<label class="tdy" title="' + (inToday ? 'In Today — uncheck to send it back to ' + esc((listById(t.origin_list_id) || {}).name) : 'Add to Today') + '"><input type="checkbox" aria-label="Add to Today"' + (inToday ? ' checked' : '') + '><span>☀</span></label>' : '';
   el.innerHTML = '<input type="checkbox" aria-label="Complete"><div class="tt">' + esc(t.text) + (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') + '</div>' +
-    '<div class="tools noprint"><button data-a="e" title="Edit / move">⋯</button><button data-a="h" title="' + (t.hidden ? 'Unhide' : 'Hide') + '">' + (t.hidden ? '👁' : '🙈') + '</button></div>';
+    '<div class="tools noprint">' + tdy + '<button data-a="e" title="Edit / move">⋯</button><button data-a="h" title="' + (t.hidden ? 'Unhide' : 'Hide') + '">' + (t.hidden ? '👁' : '🙈') + '</button></div>';
   el.querySelector('input').onchange = () => checkTask(t.id);
+  const tb = el.querySelector('.tdy input'); if (tb) { tb.onclick = ev => ev.stopPropagation(); tb.onchange = () => toggleToday(t.id); }
   el.querySelector('.tt').onclick = () => openTaskEditor(t.id);
   el.querySelector('[data-a=e]').onclick = () => openTaskEditor(t.id);
   el.querySelector('[data-a=h]').onclick = () => { patchTask(t.id, { hidden: !t.hidden }); render(); };

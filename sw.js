@@ -2,7 +2,7 @@
 //  - HTML page and manifest: network-first (always the newest copy; cache only if offline)
 //  - Icons: cache-first
 //  - Worker / database calls (other origins) are never touched
-const CACHE_NAME = 'daily-v3';
+const CACHE_NAME = 'daily-v4';
 const ICONS = ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];   // the manifest is deliberately NOT pre-cached
 
 self.addEventListener('install', e => {
